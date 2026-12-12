@@ -31,6 +31,7 @@ from typing import (
     Any,
     Dict,
     Generator,
+    Iterable,
     List,
     Optional,
     Sequence,
@@ -117,6 +118,35 @@ def is_transaction_log(path: Path) -> bool:
     return path.name.upper().endswith(_TRANSACTION_LOG_SUFFIXES)
 
 
+def protected_transaction_paths(
+    hives: Iterable[Path], errors: Optional[List[dict]] = None
+) -> Generator[Path, None, None]:
+    """Protect all log formats, including legacy .LOG files not used for recovery."""
+    by_directory = {}
+    for hive in hives:
+        by_directory.setdefault(hive.parent, set()).add(hive.name.casefold())
+    for directory, names in by_directory.items():
+        try:
+            for sibling in directory.iterdir():
+                if (
+                    is_transaction_log(sibling)
+                    and sibling.stem.casefold() in names
+                    and sibling.is_file()
+                ):
+                    yield sibling.resolve()
+        except OSError as exc:
+            # An incomplete scan cannot establish which outputs are safe here.
+            resolved = directory.resolve()
+            yield resolved
+            if errors is not None:
+                errors.append(
+                    {
+                        "source_file": str(resolved),
+                        "error": f"Cannot inspect transaction logs in '{directory}': {exc}",
+                    }
+                )
+
+
 _REGF_MAGIC = b"regf"
 
 
@@ -148,6 +178,7 @@ def collect_registry_hives(
 ) -> Tuple[List[Path], List[dict], List[str], List[Path]]:
     """Expand CLI inputs, deduplicate hives, and snapshot protected files."""
     paths: List[Path] = []
+    aliases: Dict[Path, None] = {}
     protected_paths: List[Path] = []
     errors: List[dict] = []
     notices: List[str] = []
@@ -212,15 +243,6 @@ def collect_registry_hives(
                     candidates = []
                 elif looks_like_registry_hive(path, errors):
                     candidates = [path]
-                    try:
-                        for transaction_log in _find_transaction_logs(path):
-                            protect(transaction_log)
-                    except RegistryRecoveryError as exc:
-                        protect(path.parent)
-                        errors.append({
-                            "source_file": str(path.parent.resolve()),
-                            "error": str(exc),
-                        })
                 else:
                     if len(errors) == input_errors_before:
                         errors.append(
@@ -244,9 +266,16 @@ def collect_registry_hives(
             candidates = []
         for candidate in candidates:
             resolved = candidate.resolve()
+            if candidate.is_symlink():
+                # Retain the link's own name for the final log check, even if
+                # several aliases point to the same deduplicated hive.
+                aliases[candidate.absolute()] = None
             if resolved not in seen:
                 seen.add(resolved)
                 paths.append(resolved)
+    protected_paths.extend(aliases)
+    for log in protected_transaction_paths([*paths, *aliases], errors):
+        protect(log)
     return paths, errors, notices, protected_paths
 
 

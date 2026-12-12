@@ -3,7 +3,7 @@ from contextlib import closing, ExitStack
 from itertools import chain
 from pathlib import Path
 import tempfile
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Iterable, List, Optional, Sequence
 
 from tqdm import tqdm
 
@@ -18,6 +18,7 @@ from reg2es.models.Reg2es import (
     PartialExtractionError,
     Reg2es,
     discover_plugins,
+    protected_transaction_paths,
     resolve_plugin_names,
     validate_chunk_size,
 )
@@ -46,9 +47,14 @@ class Reg2jsonPresenter:
         suffix = output_suffix(output_format)
         self.output_format = output_format
         self.input_paths = [Path(path).resolve() for path in values]
-        self.protected_input_paths = [
-            Path(path).resolve() for path in protected_input_paths
-        ]
+        self._log_sources = set(self.input_paths)
+        self._log_sources.update(Path(path).absolute() for path in values)
+        self.protected_input_paths = set()
+        for path in protected_input_paths:
+            target = Path(path).resolve()
+            self.protected_input_paths.add(target)
+            if target in self._log_sources:
+                self._log_sources.add(Path(path).absolute())
         self.input_diagnostics = list(input_diagnostics)
         self.output_path = (
             Path(output_path)
@@ -94,8 +100,7 @@ class Reg2jsonPresenter:
             if self.split
             else [self.output_path]
         )
-        for path in candidates:
-            self._check_output_path(path)
+        self._check_output_paths(candidates)
         if self.split:
             self.output_path.mkdir(parents=True, exist_ok=True)
         staged: Dict[Path, Path] = {}
@@ -105,8 +110,7 @@ class Reg2jsonPresenter:
             else:
                 self._export_json_array(staged)
             # Validate the entire set before publishing any file.
-            for path in staged:
-                self._check_output_path(path)
+            self._check_output_paths(staged)
             if self.failed_records and self.successful_records == 0:
                 raise PartialExtractionError(self.errors)
             for path, temporary in staged.items():
@@ -219,6 +223,15 @@ class Reg2jsonPresenter:
             ) as temporary:
                 staged[path] = Path(temporary.name)
         return staged[path]
+
+    def _check_output_paths(self, paths: Iterable[Path]) -> None:
+        # Logs may appear during extraction. Refresh once per validation pass,
+        # retaining the earlier snapshot for removed or redirected log links.
+        self.protected_input_paths.update(
+            protected_transaction_paths(self._log_sources)
+        )
+        for path in paths:
+            self._check_output_path(path)
 
     def _check_output_path(self, path: Path) -> None:
         check_output_path(
