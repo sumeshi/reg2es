@@ -21,7 +21,7 @@ class Plugin(BasePlugin):
                 with self.recover(subkey):
                     eula = None
                     for name, v in self.read_values(subkey):
-                        if name == "EulaAccepted":
+                        if name.lower() == "eulaaccepted":
                             eula = v
                             break
 

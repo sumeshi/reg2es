@@ -22,7 +22,7 @@ class Plugin(BasePlugin):
 
             for v in key.values():
                 with self.recover(key, v):
-                    if v.name() == "MRUListEx":
+                    if v.name().lower() == "mrulistex":
                         continue
 
                     binary = v.value()

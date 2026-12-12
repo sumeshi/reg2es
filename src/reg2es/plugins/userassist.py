@@ -35,7 +35,7 @@ class Plugin(BasePlugin):
             key_path = "<unreadable>"
             errors_before = len(self.errors)
             try:
-                if subkey.name() not in GUIDS:
+                if subkey.name().upper() not in GUIDS:
                     continue
                 key_path = subkey.path() + "\\Count"
                 count_key = self.get_subkey(subkey, "Count")
@@ -53,7 +53,7 @@ class Plugin(BasePlugin):
                     res = PluginResult(key=count_key, value=entry)
                     name = codecs.encode(value_name, "rot13")
                     # Internal counters have no program execution statistics.
-                    if name in ("UEME_CTLSESSION", "UEME_CTLCUACount:ctor"):
+                    if name.lower() in ("ueme_ctlsession", "ueme_ctlcuacount:ctor"):
                         res.custom["userassist"] = {"name": name}
                         res.mark_timestamp_fallback("userassist_internal_record")
                     else:

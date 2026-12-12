@@ -22,7 +22,7 @@ class Plugin(BasePlugin):
                 with self.recover(key2, stage="values"):
                     for entry in key2.values():
                         with self.recover(key2, entry):
-                            if entry.name() == "ProfileImagePath":
+                            if entry.name().lower() == "profileimagepath":
                                 res = PluginResult(key=key2, value=entry)
                                 user_name = entry.value().split("\\")[-1]
                                 res.custom["value"] = "{}:\t{}".format(

@@ -123,7 +123,7 @@ def test_strict_name_failure_is_reported_once(tmp_path, plugin, position):
     assert source.read_bytes() == original
 
 
-def test_teamviewer_preserves_required_lookup_and_optional_presence_case(tmp_path):
+def test_teamviewer_matches_required_and_optional_names_case_insensitively(tmp_path):
     source = write_hive(
         tmp_path,
         "SOFTWARE",
@@ -142,7 +142,7 @@ def test_teamviewer_preserves_required_lookup_and_optional_presence_case(tmp_pat
     docs = reg2json(source, plugin_names=["teamviewer"])
     custom = docs[0]["reg2es"]["custom"]
     assert custom["AlwaysOnline"] is True and custom["ClientID"] == 1234
-    assert custom["Version"] == "15.0" and custom["LastStartupTime"] == -1
+    assert custom["Version"] == "15.0" and custom["LastStartupTime"] == 123
 
 
 def test_services_matches_lowercase_value_names_and_preserves_missing_defaults(tmp_path):

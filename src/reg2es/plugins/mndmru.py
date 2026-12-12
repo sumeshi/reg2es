@@ -25,7 +25,9 @@ class Plugin(BasePlugin):
             if not entries:
                 return
             order = iter(self.get_value(key, "MRUList", entries).value())
-            values = {name: value for name, value in entries if name != "MRUList"}
+            values = {}
+            for name, value in entries:
+                values.setdefault(name.lower(), value)
         except Exception as exc:
             if self.error_policy == "raise" and len(self.errors) > errors_before:
                 raise
@@ -34,7 +36,7 @@ class Plugin(BasePlugin):
 
         for letter in order:
             try:
-                res = PluginResult(key=key, value=values[letter])
+                res = PluginResult(key=key, value=values[letter.lower()])
             except Exception as exc:
                 self.record_error(path, letter, exc, stage="record")
                 continue

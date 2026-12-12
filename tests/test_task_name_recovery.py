@@ -225,3 +225,45 @@ def test_task_values_and_category_keys_ignore_case(tmp_path, policy):
     assert task["timestamp"]["source"] == "TaskCache.DynamicInfo.last_start"
     assert task["custom"]["RunType"] == "Boot"
     assert source.read_bytes() == raw
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"\x03",
+        b"\x03\x00\x14\x00\x00\x00a\x00",
+        b"\x03\x00\x00\x00\x00\x00f",
+        b"\x01\x00f",
+        b"\x01\x00ff",
+        b"\x01\x00ff" + bytes(12),
+    ],
+)
+def test_truncated_actions_preserve_tasks_and_report_one_error(tmp_path, raw):
+    v1 = b"\x01\x00ff" + struct.pack("<II", 0, 2) + b"a\x00" + bytes(4)
+    tasks = [
+        (name, [], [string("Path", "\\" + name), ("Actions", 3, data)])
+        for name, data in (("a", v1), ("b", raw), ("c", action("c")))
+    ]
+    tree = nested(
+        VERSION,
+        [("Schedule", [("TaskCache", [("Tasks", tasks, [])], [])], [])],
+        [string("CurrentBuild", "19045")],
+    )
+    source = tmp_path / "SOFTWARE"
+    source.write_bytes(ARTIFACT["make_hive"](tree=tree))
+    original = source.read_bytes()
+    with pytest.raises(PartialExtractionError) as caught:
+        reg2json(source, plugin_names=["tasks"], chunk_size=1)
+    first, middle, last = [doc["reg2es"]["custom"] for doc in caught.value.records]
+    assert first["Actions"]["cmd"] == "a" and last["Actions"]["cmd"] == "c"
+    assert middle["Actions"] == {"runas": None, "cmd": None}
+    assert middle["Actions_raw"] == raw.hex()
+    (error,) = caught.value.diagnostics
+    assert error["stage"] == "value" and error["value"] == "Actions"
+    assert error["key"].endswith(r"\Tasks\b")
+    assert error["error"].startswith("ValueError:")
+    runner = Reg2es(source, plugin_names=["tasks"], error_policy="raise")
+    with pytest.raises(ValueError):
+        list(runner.gen_records())
+    assert runner.failed_records == 1
+    assert source.read_bytes() == original

@@ -39,7 +39,7 @@ class Plugin(BasePlugin):
             r = r"Package(_(?P<pkgnum>[0-9]+))?_for_(?P<kb>KB[0-9]+)"
             for subkey in k.subkeys():
                 with self.recover(subkey):
-                    match = re.match(r, subkey.name())
+                    match = re.match(r, subkey.name(), re.IGNORECASE | re.ASCII)
                     if not match:
                         continue
 

@@ -31,7 +31,7 @@ class Plugin(BasePlugin):
         startup = None
         with self.recover(k, "LastStartupTime"):
             for name, value in values:
-                if name == "LastStartupTime":
+                if name.lower() == "laststartuptime":
                     startup = value.value()
                     break
         r.custom = {

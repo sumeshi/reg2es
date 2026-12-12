@@ -18,7 +18,7 @@ class Plugin(BasePlugin):
             return
 
         for name, v in self.read_values(key):
-            if name == "ShutdownTime":
+            if name.lower() == "shutdowntime":
                 res = PluginResult(key=key, value=v)
                 try:
                     parsed = filetime_to_datetime(v.value())

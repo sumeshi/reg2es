@@ -19,8 +19,9 @@ class Plugin(BasePlugin):
                 return
             for value in key.values():
                 with self.recover(key, value):
+                    name = value.name().lower()
                     if (
-                        value.name().startswith("LastLoggedOn")
-                        and value.name() != "LastLoggedOnProvider"
+                        name.startswith("lastloggedon")
+                        and name != "lastloggedonprovider"
                     ):
                         yield PluginResult(key=key, value=value)

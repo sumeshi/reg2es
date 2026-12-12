@@ -38,13 +38,14 @@ class Plugin(BasePlugin):
 
                 for v in key.values():
                     with self.recover(key, v):
-                        if v.name() == "ComputerName":
+                        name = v.name().lower()
+                        if name == "computername":
                             res = PluginResult(key=key, value=v)
                             hostname = v.value()
                             res.custom["value"] = "Hostname:\t\t{0}".format(hostname)
                             yield res
 
-                        if v.name() == "ShutdownTime":
+                        if name == "shutdowntime":
                             res = PluginResult(key=key, value=v)
                             try:
                                 parsed = filetime_to_datetime(v.value())
@@ -77,7 +78,7 @@ class Plugin(BasePlugin):
                                 )
                             yield res
 
-                        if v.name() == "InstallDate":
+                        if name == "installdate":
                             res = PluginResult(key=key, value=v)
                             try:
                                 unix_time = v.value()
@@ -118,7 +119,7 @@ class Plugin(BasePlugin):
                                 )
                             yield res
 
-                        if v.name() == "RegisteredOwner":
+                        if name == "registeredowner":
                             res = PluginResult(key=key, value=v)
                             registered_owner = v.value()
                             res.custom["value"] = "Registered Owner:\t{0}".format(
@@ -126,7 +127,7 @@ class Plugin(BasePlugin):
                             )
                             yield res
 
-                        if v.name() == "ProductName":
+                        if name == "productname":
                             res = PluginResult(key=key, value=v)
                             product_name = v.value()
                             res.custom["value"] = "Operating System:\t{0}".format(
@@ -139,7 +140,8 @@ class Plugin(BasePlugin):
                         with self.recover(key2, stage="values"):
                             for entry in key2.values():
                                 with self.recover(key2, entry):
-                                    if entry.name() == "IPAddress":
+                                    name = entry.name().lower()
+                                    if name == "ipaddress":
                                         # The IP value belongs to the interface subkey;
                                         # retain that key's LastWrite as the fallback.
                                         res = PluginResult(key=key2, value=entry)
@@ -150,7 +152,7 @@ class Plugin(BasePlugin):
                                             )
                                             yield res
 
-                                    if entry.name() == "DhcpIPAddress":
+                                    if name == "dhcpipaddress":
                                         res = PluginResult(key=key2, value=entry)
                                         ip_address = entry.value()
                                         res.custom["value"] = (

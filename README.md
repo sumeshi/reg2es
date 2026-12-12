@@ -59,6 +59,14 @@ reg2es /regfiles/ # Recursively collects hives as one dataset.
 Directory scans process REGF hive files only. Registry transaction logs and
 unrelated files are not treated as standalone hives.
 
+`reg2json` protects the hive and its adjacent `.LOG`, `.LOG1` and `.LOG2`
+files from being overwritten, including when the input is a symbolic link.
+This protection applies to both combined and split exports.
+
+Registry lookups ignore letter case and preserve original spelling in
+the evidence. If a task action is truncated, the task remains available
+with its raw `Actions_raw` data and an extraction diagnostic.
+
 
 ### Common options
 
@@ -80,8 +88,9 @@ TLS verification is enabled by default. For a private CA, use
 `ca_certs="/path/to/ca.pem"` in Python.
 
 If a Bulk response rejects individual documents with status 429, only those
-documents are retried, after 1, 2 and 4 seconds. Permanent errors and exhausted
-retries stop the import. Documents already indexed remain in Elasticsearch.
+documents are retried, after 1, 2 and 4 seconds. A permanent error or exhausted
+retries stop the import before the next chunk is sent, even within one input
+batch. Documents already indexed remain in Elasticsearch.
 
 
 ### Examples

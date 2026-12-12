@@ -203,12 +203,16 @@ class RegistryAction(object):
         # appears:
         # - 0x66 0x66 (in ASCII "ff"): task runs an executable
         # - 0x77 0x77 (in ASCII "ww"): task performs some other action
+        if len(binary) < 2:
+            raise ValueError("truncated task action version")
         struct_version = int.from_bytes(binary[0:2], byteorder="little")
 
         if struct_version == 1:
             # struct:
             # - 2 bytes: little-endian version header
             # - 2 bytes: action flag ("ff" or "ww")
+            if len(binary) < 4:
+                raise ValueError("truncated task action type")
             action_type = binary[2:4].decode("ascii")
             if action_type == "ff":
                 # struct for "ff" action flag:
@@ -216,15 +220,16 @@ class RegistryAction(object):
                 # - 4 bytes: unknown; looks like a little-endian int
                 # - n bytes: utf-16-le string
                 # - 4 bytes: zero padding
+                if len(binary) < 18:  # Header, one UTF-16 code unit and padding.
+                    raise ValueError("truncated task action command")
                 cmd = binary[12:-4].decode("utf-16-le")
                 return RegistryAction("", cmd)
             # if action_type == "ww": # currently not parsed
 
         if struct_version == 3:
-            name_len = int.from_bytes(binary[2:6], byteorder="little")
-            name = binary[6 : 6 + name_len].decode("utf-16-le")
-
-            offset = 6 + name_len
+            name, offset = RegistryAction._read_utf16_field(binary, 2)
+            if offset + 2 > len(binary):
+                raise ValueError("truncated task action type")
             action_type = binary[offset : offset + 2].decode("ascii")
             cmd = None
             offset += 2

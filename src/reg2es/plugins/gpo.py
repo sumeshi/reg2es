@@ -34,14 +34,13 @@ class Plugin(BasePlugin):
 
             for subkey in k.subkeys():
                 with self.recover(subkey, stage="subkeys"):
+                    guid = subkey.name()
                     for gpo in subkey.subkeys():
                         with self.recover(gpo):
                             values = self.read_values(gpo)
                             r = PluginResult(key=gpo)
                             r.custom = {
-                                "Extension": self.EXTENSIONS.get(
-                                    subkey.name(), subkey.name()
-                                ),
+                                "Extension": self.EXTENSIONS.get(guid.upper(), guid),
                                 "DisplayName": self.get_value(
                                     gpo, "DisplayName", values
                                 ).value(),
@@ -74,7 +73,7 @@ class Plugin(BasePlugin):
         for subkey in k.subkeys():
             with self.recover(subkey):
                 guid = subkey.name()
-                if guid in self.EXTENSIONS.keys():
+                if guid.upper() in self.EXTENSIONS:
                     continue
 
                 name = guid
@@ -82,4 +81,4 @@ class Plugin(BasePlugin):
                     name = self.get_value(subkey, "(default)").value()
                 except RegistryValueNotFoundException:
                     pass
-                self.EXTENSIONS[guid] = name
+                self.EXTENSIONS[guid.upper()] = name
