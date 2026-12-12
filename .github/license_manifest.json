@@ -11,7 +11,7 @@
     "orjson",
     "python-dateutil",
     "python-registry",
-    "six",
+    "tzdata",
     "tqdm",
     "urllib3"
   ],
