@@ -43,12 +43,15 @@ from Registry import Registry, RegistryLog, RegistryParse
 
 from reg2es.plugins import BasePlugin, PluginResult
 
+from .ExtractionUtils import (
+    PartialExtractionError as _PartialExtractionError,
+    build_tags,
+    display_filesystem_path as _display_filesystem_path,
+    parse_tags as _normalize_tags,
+    validate_chunk_size,
+)
+
 logger = logging.getLogger(__name__)
-
-
-def validate_chunk_size(chunk_size: int) -> None:
-    if type(chunk_size) is not int or chunk_size <= 0:
-        raise ValueError("chunk_size must be greater than zero")
 
 
 # ---------------------------------------------------------------------------
@@ -92,11 +95,12 @@ _TRANSACTION_LOG_SUFFIXES = (".LOG", ".LOG1", ".LOG2")
 class RegistryRecoveryError(RuntimeError):
     """Raised when a dirty registry hive cannot be safely recovered."""
 
-class PartialExtractionError(RuntimeError):
+
+class PartialExtractionError(_PartialExtractionError):
     """Raised when extraction continues past one or more failures."""
 
     def __init__(self, diagnostics: Sequence[dict], records=None):
-        self.diagnostics = [
+        diagnostics = [
             {
                 **diagnostic,
                 "source_file": diagnostic.get(
@@ -105,11 +109,7 @@ class PartialExtractionError(RuntimeError):
             }
             for diagnostic in diagnostics
         ]
-        self.records = records
-        super().__init__(
-            f"Partial extraction: {len(self.diagnostics)} failure(s); "
-            "output is incomplete."
-        )
+        super().__init__(diagnostics, records)
 
 
 def is_transaction_log(path: Path) -> bool:
@@ -561,14 +561,6 @@ def _datetime_to_iso(value: datetime) -> str:
     return serialized
 
 
-def _normalize_tags(tags: Optional[Union[str, Sequence[str]]]) -> List[str]:
-    """Normalize comma-delimited strings or tag sequences to clean strings."""
-    if tags is None:
-        return []
-    values = tags.split(",") if isinstance(tags, str) else tags
-    return [tag.strip() for tag in values if isinstance(tag, str) and tag.strip()]
-
-
 def _timestamp_to_iso(value: Any) -> Optional[str]:
     """Convert a valid timestamp to UTC ISO 8601 without changing its raw value."""
     if isinstance(value, datetime):
@@ -632,16 +624,6 @@ _ECS_REGISTRY_TYPES = {
 
 def _join_registry_path(*parts: Optional[str]) -> str:
     return "\\".join(part.strip("\\") for part in parts if part)
-
-
-def _display_filesystem_path(value: str) -> Tuple[str, Optional[str]]:
-    """Render a filesystem path as JSON text, retaining undecodable bytes."""
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        raw = os.fsencode(value).hex()
-        return value.encode("utf-8", "backslashreplace").decode("utf-8"), raw
-    return value, None
 
 
 def _ecs_registry_location(
@@ -763,7 +745,7 @@ def plugin_result_to_document(
                 "path": source_path,
             },
         },
-        "tags": list(dict.fromkeys(["registry", *_normalize_tags(additional_tags)])),
+        "tags": build_tags(additional_tags, "registry"),
         "reg2es": {
             "plugin": {"name": plugin_name},
             "source": {"hive": hive_name, "key_path": result.path},

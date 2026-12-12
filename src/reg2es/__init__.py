@@ -3,6 +3,7 @@ from itertools import chain
 from pathlib import Path
 from typing import List, Optional, Sequence
 
+from reg2es.__about__ import __version__  # noqa: F401 - public re-export
 from reg2es.models.Reg2es import PartialExtractionError, Reg2es, validate_chunk_size
 
 PathInput = str | Path | Sequence[str | Path]
@@ -32,6 +33,7 @@ def reg2es(
     plugin_names: Optional[List[str]] = None,
     additional_tags: Optional[List[str]] = None,
     verify_certs: bool = True,
+    ca_certs: str | None = None,
 ) -> None:
     """Fast import of Windows NT Registry(REGF) into Elasticsearch.
 
@@ -48,6 +50,7 @@ def reg2es(
         plugin_names: Plugin names to run (None for the default-enabled set).
         additional_tags: Extra tags for each record.
         verify_certs: Whether to verify TLS certificates.
+        ca_certs: Path to a CA certificate bundle for TLS verification.
     """
     validate_chunk_size(chunk_size)
     from reg2es.presenters.Reg2esPresenter import Reg2esPresenter
@@ -68,6 +71,7 @@ def reg2es(
         plugin_names=plugin_names,
         additional_tags=additional_tags,
         verify_certs=verify_certs,
+        ca_certs=ca_certs,
     )
     presenter.bulk_import()
     if presenter.failed_records:

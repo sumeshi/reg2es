@@ -46,62 +46,29 @@ class Plugin(BasePlugin):
                 # Since Windows Vista (Task Scheduler 2.0), tasks are stored in %System32%
                 task_prefix = "%System32%"
 
-            boot_guids = []
-            logon_guids = []
-            maintenance_guids = []
-            plain_guids = []
-
-            children = {}
-            for child in k.subkeys():
-                with self.recover(k, child, stage="name"):
-                    children.setdefault(child.name(), child)
-
-            for t in ["Boot", "Logon", "Maintenance", "Plain"]:
-                with self.recover(k, t, stage="subkeys"):
-                    if t not in children:
+            children = self.read_subkeys(k)
+            run_types = {}
+            for category_name in ("Boot", "Logon", "Maintenance", "Plain"):
+                with self.recover(k, category_name, stage="subkeys"):
+                    try:
+                        category = self.get_subkey(k, category_name, children)
+                    except Registry.RegistryKeyNotFoundException:
                         continue
-                    category = children[t]
-                    for guid in category.subkeys():
-                        with self.recover(category, guid, stage="name"):
-                            g = guid.name()
-                            if t == "Boot":
-                                boot_guids.append(g)
-                            elif t == "Logon":
-                                logon_guids.append(g)
-                            elif t == "Maintenance":
-                                maintenance_guids.append(g)
-                            elif t == "Plain":
-                                plain_guids.append(g)
+                    for guid, _ in self.read_subkeys(category):
+                        # Preserve the category priority and native name spelling.
+                        run_types.setdefault(guid.lower(), category_name)
 
-            tasks_key = next(
-                (child for name, child in children.items() if name.lower() == "tasks"),
-                None,
-            )
-            if tasks_key is None:
-                raise Registry.RegistryKeyNotFoundException(k.path() + "\\Tasks")
+            tasks_key = self.get_subkey(k, "Tasks", children)
             for task in tasks_key.subkeys():
                 with self.recover(task):
-                    guid = task.name()
-                    runtype = "N/A"
-                    if guid in boot_guids:
-                        runtype = "Boot"
-                    elif guid in logon_guids:
-                        runtype = "Logon"
-                    elif guid in maintenance_guids:
-                        runtype = "Maintenance"
-                    elif guid in plain_guids:
-                        runtype = "Plain"
-
+                    runtype = run_types.get(task.name().lower(), "N/A")
                     r = PluginResult(key=task)
-                    task_values = {}
-                    for value in task.values():
-                        with self.recover(task, value, stage="name"):
-                            task_values.setdefault(value.name(), value)
+                    task_values = self.read_values(task)
                     actions = RegistryAction(None, None)
                     actions_raw = None
                     with self.recover(task, "Actions", stage="value"):
-                        if "Actions" in task_values:
-                            action_value = task_values["Actions"]
+                        action_value = self._find_optional(task, "Actions", task_values)
+                        if action_value is not None:
                             try:
                                 actions_raw = action_value.value()
                             except Exception:
@@ -114,7 +81,7 @@ class Plugin(BasePlugin):
                             actions_raw = None
                     r.custom = {
                         "RunType": runtype,
-                        "Path": f"{task_prefix}\\Tasks{self._path_value(task, task_values)}",
+                        "Path": f"{task_prefix}\\Tasks{self.get_value(task, 'Path', task_values).value()}",
                         "Actions": actions,
                         "Source": self._optional_value(task, "Source", task_values),
                         "Author": self._optional_value(task, "Author", task_values),
@@ -126,19 +93,18 @@ class Plugin(BasePlugin):
                         r.custom["Actions_raw"] = actions_raw
                     dynamic = None
                     with self.recover(task, "DynamicInfo", stage="value"):
-                        if "DynamicInfo" in task_values:
+                        dynamic_value = self._find_optional(
+                            task, "DynamicInfo", task_values
+                        )
+                        if dynamic_value is not None:
                             try:
-                                dynamic_value = task_values["DynamicInfo"]
+                                dynamic = dynamic_value.value()
+                            except Exception:
                                 try:
-                                    dynamic = dynamic_value.value()
+                                    dynamic = dynamic_value.raw_data()
                                 except Exception:
-                                    try:
-                                        dynamic = dynamic_value.raw_data()
-                                    except Exception:
-                                        pass
-                                    raise
-                            except Registry.RegistryValueNotFoundException:
-                                dynamic = None
+                                    pass
+                                raise
                     # TaskCache DynamicInfo is documented as 28/36 bytes: creation at
                     # offset 4, last start at 12, and last stop at 28 for the 36-byte
                     # form.  Last start represents the latest execution when present;
@@ -190,18 +156,18 @@ class Plugin(BasePlugin):
                         )
                     yield r
 
-    def _optional_value(self, key, name, present):
-        value = None
-        with self.recover(key, name, stage="value"):
-            if name in present:
-                value = present[name].value()
-        return value
+    def _find_optional(self, key, name, values):
+        try:
+            return self.get_value(key, name, values)
+        except Registry.RegistryValueNotFoundException:
+            return None
 
-    def _path_value(self, key, values):
-        for name, value in values.items():
-            if name.lower() == "path":
+    def _optional_value(self, key, name, values):
+        with self.recover(key, name, stage="value"):
+            value = self._find_optional(key, name, values)
+            if value is not None:
                 return value.value()
-        raise Registry.RegistryValueNotFoundException(key.path() + " : Path")
+        return None
 
 
 class RegistryAction(object):

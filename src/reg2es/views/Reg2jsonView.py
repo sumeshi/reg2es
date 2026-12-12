@@ -15,29 +15,15 @@ class Reg2jsonView(BaseView):
         self.args = self.parser.parse_args()
 
     def define_options(self):
-        self.parser.add_argument(
-            "--format", choices=("json", "jsonl", "ndjson"), default="json",
-            help=(
-                "Output format (default: json). "
-                "JSONL/NDJSON writes one record per line."
-            ),
+        self._define_json_options(
+            "Output file path. With --split, this is the output directory. "
+            "Defaults to <first_input>.json, or the current directory with --split."
         )
         self.parser.add_argument(
             "reg_files",
             nargs="*",
             type=str,
             help="Input Windows NT Registry hives or directories containing them.",
-        )
-        self.parser.add_argument(
-            "--output-file",
-            "-o",
-            type=str,
-            default="",
-            help=(
-                "Output file path. With --split, this is the output "
-                "directory. Defaults to <first_input>.json, or the current "
-                "directory with --split."
-            ),
         )
         self.parser.add_argument(
             "--split",

@@ -5,8 +5,7 @@ from typing import Callable, Generator, List, Optional, Sequence
 from tqdm import tqdm
 
 from reg2es.models.Reg2es import Reg2es, validate_chunk_size
-from reg2es.models.ElasticsearchUtils import ElasticsearchUtils
-
+from reg2es.models.ElasticsearchUtils import ElasticsearchUtils, index_batches
 
 class Reg2esPresenter:
     def __init__(
@@ -73,46 +72,17 @@ class Reg2esPresenter:
 
     def bulk_import(self) -> tuple[int, list]:
         es = ElasticsearchUtils(
-            hostname=self.host, port=self.port, scheme=self.scheme,
-            login=self.login, pwd=self.pwd, verify_certs=self.verify_certs,
+            hostname=self.host,
+            port=self.port,
+            scheme=self.scheme,
+            login=self.login,
+            pwd=self.pwd,
+            verify_certs=self.verify_certs,
             ca_certs=self.ca_certs,
         )
-        chunks = None
-        total_success = 0
-        batch_count = 0
-        try:
-            chunks = self.reg2es()
-            for records in chunks:
-                success, failed = es.bulk_indice(records, self.index, self.pipeline)
-                total_success += success
-                batch_count += 1
-                if failed:
-                    details = []
-                    for item in failed[:3]:
-                        for operation, result in item.items():
-                            if not isinstance(result, dict):
-                                continue
-                            error = result.get("error", {})
-                            if not isinstance(error, dict):
-                                error = {"reason": str(error)}
-                            details.append(
-                                f"{operation} id={result.get('_id', '?')} "
-                                f"status={result.get('status', '?')} "
-                                f"{error.get('type', 'error')}: "
-                                f"{str(error.get('reason', 'unknown'))[:500]}"
-                            )
-                    raise RuntimeError(
-                        f"Elasticsearch failed to index {len(failed)} document(s); "
-                        f"{total_success} indexed before stopping. "
-                        + "; ".join(details)
-                    )
-        finally:
-            try:
-                close = getattr(chunks, "close", None)
-                if close is not None:
-                    close()
-            finally:
-                es.close()
+        total_success, batch_count = index_batches(
+            es, self.reg2es, self.index, self.pipeline
+        )
         if self.logger and not self.failed_records:
             self.logger(
                 f"Bulk import completed: {batch_count} batches processed",

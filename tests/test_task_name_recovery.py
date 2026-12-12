@@ -190,21 +190,38 @@ def test_optional_keys_and_values_remain_optional(tmp_path):
         assert custom["DynamicInfo"]["raw"] is None
 
 
-def test_required_path_keeps_case_insensitive_lookup(tmp_path):
+@pytest.mark.parametrize("policy", ["continue", "raise"])
+def test_task_values_and_category_keys_ignore_case(tmp_path, policy):
     source = make_source(tmp_path)
     native = Registry.Registry(str(source))
     values = native.open(CACHE + r"\Tasks\b")
     raw = bytearray(source.read_bytes())
-    for old_name in ("Path", "Source"):
+    baseline = reg2json(source, plugin_names=["tasks"])
+    for old_name in (
+        "Path",
+        "Source",
+        "Author",
+        "Description",
+        "Actions",
+        "DynamicInfo",
+    ):
         offset = values.value(old_name)._vkrecord.offset()
-        raw[offset + 20 : offset + 20 + len(old_name)] = old_name.lower().encode(
+        raw[offset + 20 : offset + 20 + len(old_name)] = old_name.swapcase().encode(
             "ascii"
         )
+    for path in (CACHE + r"\Boot", CACHE + r"\Boot\b"):
+        key = native.open(path)
+        offset = key._nkrecord.offset() + 0x4C
+        raw[offset : offset + len(key.name())] = key.name().swapcase().encode("ascii")
     source.write_bytes(raw)
 
-    documents, runner = extract(source)
+    documents, runner = extract(source, policy=policy)
 
     assert len(documents) == 3 and runner.failed_records == 0
-    assert documents[1]["reg2es"]["custom"]["Path"].endswith(r"\b")
-    # The existing optional-value presence check is case-sensitive.
-    assert documents[1]["reg2es"]["custom"]["Source"] is None
+    task = documents[1]["reg2es"]
+    assert task["custom"] == baseline[1]["reg2es"]["custom"]
+    assert task["custom"]["Actions"]["cmd"] == "b"
+    assert task["custom"]["DynamicInfo"]["last_start"] == ARTIFACT["FILETIME"]
+    assert task["timestamp"]["source"] == "TaskCache.DynamicInfo.last_start"
+    assert task["custom"]["RunType"] == "Boot"
+    assert source.read_bytes() == raw

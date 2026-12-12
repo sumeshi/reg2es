@@ -1,15 +1,19 @@
 # coding: utf-8
 from contextlib import closing, ExitStack
 from itertools import chain
-import os
 from pathlib import Path
-import stat
 import tempfile
 from typing import Dict, List, Optional, Sequence
 
-import orjson
 from tqdm import tqdm
 
+from .JsonOutput import (
+    array_end,
+    check_output_path,
+    encode_record,
+    output_suffix,
+    publish_output,
+)
 from reg2es.models.Reg2es import (
     PartialExtractionError,
     Reg2es,
@@ -39,10 +43,8 @@ class Reg2jsonPresenter:
         )
         if not values:
             raise ValueError("At least one registry hive path is required.")
-        if output_format not in ("json", "jsonl", "ndjson"):
-            raise ValueError(f"Invalid output format: {output_format}")
+        suffix = output_suffix(output_format)
         self.output_format = output_format
-        suffix = ".json" if output_format == "json" else ".jsonl"
         self.input_paths = [Path(path).resolve() for path in values]
         self.protected_input_paths = [
             Path(path).resolve() for path in protected_input_paths
@@ -108,9 +110,7 @@ class Reg2jsonPresenter:
             if self.failed_records and self.successful_records == 0:
                 raise PartialExtractionError(self.errors)
             for path, temporary in staged.items():
-                if os.name == "posix" and path.exists():
-                    temporary.chmod(stat.S_IMODE(path.stat().st_mode))
-                temporary.replace(path)
+                publish_output(temporary, path)
             return list(staged)
         finally:
             for temporary in staged.values():
@@ -152,16 +152,14 @@ class Reg2jsonPresenter:
                         # platform newline translation, including Windows CRLF.
                         with temporary.open("a", encoding="utf-8") as output:
                             for record in records:
-                                output.write(",\n" if path in written else "[\n")
-                                output.write(
-                                    orjson.dumps(
-                                        [record], option=orjson.OPT_INDENT_2
-                                    )[2:-2].decode("utf-8")
+                                payload = encode_record(
+                                    record, "json", path not in written
                                 )
+                                output.write(payload.decode("utf-8"))
                                 written.add(path)
                 for path, temporary in staged.items():
                     with temporary.open("a", encoding="utf-8") as output:
-                        output.write("\n]" if path in written else "[]")
+                        output.write(array_end(path in written).decode("utf-8"))
         finally:
             self._capture_result(runner)
             runner.close()
@@ -181,7 +179,7 @@ class Reg2jsonPresenter:
                     output = stack.enter_context(temporary.open("wb"))
                     for chunk in progress:
                         for record in chunk:
-                            output.write(orjson.dumps(record) + b"\n")
+                            output.write(encode_record(record, self.output_format))
                     return
                 for chunk in progress:
                     for record in chunk:
@@ -196,7 +194,7 @@ class Reg2jsonPresenter:
                         temporary = self._stage_path(path, staged)
                         # Only one file handle is open, even for many plugins.
                         with temporary.open("ab") as output:
-                            output.write(orjson.dumps(record) + b"\n")
+                            output.write(encode_record(record, self.output_format))
         finally:
             self._capture_result(runner)
             runner.close()
@@ -209,7 +207,7 @@ class Reg2jsonPresenter:
     def _plugin_path(self, name: str) -> Path:
         if not name.isidentifier():
             raise ValueError("Invalid plugin output name")
-        suffix = ".json" if self.output_format == "json" else ".jsonl"
+        suffix = output_suffix(self.output_format)
         return self.output_path / f"{name}{suffix}"
 
     def _stage_path(self, path: Path, staged: Dict[Path, Path]) -> Path:
@@ -223,18 +221,8 @@ class Reg2jsonPresenter:
         return staged[path]
 
     def _check_output_path(self, path: Path) -> None:
-        output_path = path.resolve()
-        for source in [*self.input_paths, *self.protected_input_paths]:
-            if output_path == source or (
-                path.exists() and source.exists() and path.samefile(source)
-            ):
-                raise ValueError(
-                    "Input and output must be different files; "
-                    "they must not refer to the same file."
-                )
-            if source.is_dir() and output_path.is_relative_to(source):
-                raise ValueError("Output files must not be written inside an input directory.")
-        if path.is_symlink():
-            raise ValueError("The output path must not be a symbolic link.")
-        if path.exists() and not path.is_file():
-            raise ValueError("The output path must be a regular file.")
+        check_output_path(
+            path,
+            chain(self.input_paths, self.protected_input_paths),
+            protect_directories=True,
+        )

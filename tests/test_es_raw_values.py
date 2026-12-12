@@ -22,7 +22,8 @@ def client(monkeypatch):
     helper.sent = []
 
     def bulk(connection, actions, **kwargs):
-        assert kwargs == {"raise_on_error": False, "stats_only": False}
+        assert kwargs["raise_on_error"] is False
+        assert kwargs["stats_only"] is False
         batch = list(actions)
         helper.sent.extend(batch)
         connection.bulk(operations=batch)

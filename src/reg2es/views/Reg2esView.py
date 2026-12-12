@@ -14,46 +14,12 @@ class Reg2esView(BaseView):
         self.args = self.parser.parse_args()
 
     def define_options(self):
-        self.parser.add_argument(
-            "--ca-certs",
-            default=None,
-            help="Path to a CA certificate bundle for TLS verification.",
-        )
+        self._define_elasticsearch_options("reg2es")
         self.parser.add_argument(
             "reg_files",
             nargs="*",
             type=str,
             help="Input Windows NT Registry hives or directories containing them.",
-        )
-        self.parser.add_argument(
-            "--host", default="localhost", help="Elasticsearch host."
-        )
-        self.parser.add_argument(
-            "--port", default=9200, type=int, help="Elasticsearch port."
-        )
-        self.parser.add_argument(
-            "--index", default="reg2es", help="Elasticsearch index name."
-        )
-        self.parser.add_argument(
-            "--scheme", default="http", help="Connection scheme (http or https)."
-        )
-        self.parser.add_argument(
-            "--pipeline", default="", help="Elasticsearch ingest pipeline to use."
-        )
-        self.parser.add_argument(
-            "--login",
-            default="",
-            help="Username for Elasticsearch authentication.",
-        )
-        self.parser.add_argument(
-            "--pwd",
-            default="",
-            help="Password for Elasticsearch authentication.",
-        )
-        self.parser.add_argument(
-            "--no-verify-certs",
-            action="store_true",
-            help="Disable TLS certificate verification.",
         )
 
     def run(self):
@@ -75,24 +41,15 @@ class Reg2esView(BaseView):
             self.args.quiet,
         )
 
-        verify_certs = not getattr(self.args, "no_verify_certs", False)
         plugins: Optional[List[str]] = getattr(self.args, "plugins", None)
 
         presenter = Reg2esPresenter(
             input_paths=input_files,
-            host=self.args.host,
-            ca_certs=self.args.ca_certs,
-            port=self.args.port,
-            index=self.args.index,
-            scheme=self.args.scheme,
-            pipeline=self.args.pipeline,
-            login=self.args.login,
-            pwd=self.args.pwd,
+            **self._elasticsearch_options(),
             is_quiet=self.args.quiet,
             chunk_size=self.args.size,
             plugin_names=plugins,
             additional_tags=self.parse_tags(),
-            verify_certs=verify_certs,
             logger=self.log,
         )
         total_success, _ = presenter.bulk_import()

@@ -72,9 +72,16 @@ unrelated files are not treated as standalone hives.
 
 `reg2es` also accepts Elasticsearch connection options including
 `--host`, `--port`, `--index`, `--scheme`, `--pipeline`, `--login`, `--pwd`,
-`--ca-certs`, and `--no-verify-certs`. TLS verification is enabled by default;
-use `--ca-certs /path/to/ca.pem` for a private CA bundle. Run `reg2es --help`
-or `reg2json --help` for all options.
+`--ca-certs`, and `--no-verify-certs`. Run `reg2es --help` or
+`reg2json --help` for all options.
+
+TLS verification is enabled by default. For a private CA, use
+`--ca-certs /path/to/ca.pem` on the command line or
+`ca_certs="/path/to/ca.pem"` in Python.
+
+If a Bulk response rejects individual documents with status 429, only those
+documents are retried, after 1, 2 and 4 seconds. Permanent errors and exhausted
+retries stop the import. Documents already indexed remain in Elasticsearch.
 
 
 ### Examples
@@ -162,6 +169,10 @@ result: list[dict] = reg2json(
 Python APIs raise `PartialExtractionError` on recovered partial results;
 JSON APIs expose completed records in the exception's `records` attribute.
 
+
+The `tasks` plugin matches TaskCache value names, category keys and GUIDs
+case-insensitively. When available, it uses the last start time from
+`DynamicInfo`, then the creation time, before falling back to key LastWrite.
 
 ## Output Format Example
 
