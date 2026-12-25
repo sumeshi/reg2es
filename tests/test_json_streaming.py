@@ -1,4 +1,4 @@
-"""JSON arrays stay compatible while writing only the current chunk."""
+"""JSON and JSONL exports write only the current chunk."""
 
 import importlib
 from pathlib import Path
@@ -40,7 +40,7 @@ def install_runner(monkeypatch, chunks, *, errors=()):
     return state
 
 
-def presenter_for(tmp_path, *, split, quiet=True):
+def presenter_for(tmp_path, *, split, quiet=True, output_format="json"):
     source = tmp_path / "SYSTEM"
     source.write_bytes(b"original evidence")
     output_dir = tmp_path / "out"
@@ -50,8 +50,57 @@ def presenter_for(tmp_path, *, split, quiet=True):
         str(output_dir if split else output_dir / "records.json"),
         split=split,
         is_quiet=quiet,
+        output_format=output_format,
     )
     return presenter, source, output_dir
+
+
+@pytest.mark.parametrize("output_format", ["jsonl", "ndjson"])
+def test_split_lines_open_each_plugin_once_per_chunk(
+    tmp_path, monkeypatch, output_format
+):
+    presenter, source, output_dir = presenter_for(
+        tmp_path, split=True, output_format=output_format
+    )
+    services = output_dir / "services.jsonl"
+    compname = output_dir / "compname.jsonl"
+    services.write_bytes(b"previous output")
+    first = [
+        document("services", "端末\n1"),
+        document("compname", 2),
+        document("services", 3),
+    ]
+    last = [document("services", 4), document("services", 5)]
+    opened = []
+    original_open = Path.open
+
+    def track_open(path, mode="r", *args, **kwargs):
+        if mode == "ab" and path.suffix == ".tmp":
+            opened.append(path)
+        return original_open(path, mode, *args, **kwargs)
+
+    def chunks():
+        yield first
+        assert len(opened) == 2
+        assert services.read_bytes() == b"previous output"
+        assert not compname.exists()
+        yield [{}, document("", "ignored")]
+        yield last
+
+    errors = [{"hive_path": str(source), "error": "unreadable value"}]
+    state = install_runner(monkeypatch, chunks, errors=errors)
+    monkeypatch.setattr(Path, "open", track_open)
+    assert presenter.export_json() == [services, compname]
+    assert len(opened) == 3
+    assert opened[0] == opened[2] != opened[1]
+    assert services.read_bytes() == b"".join(
+        msgspec.json.encode(record) + b"\n" for record in [first[0], first[2], *last]
+    )
+    assert compname.read_bytes() == msgspec.json.encode(first[1]) + b"\n"
+    assert presenter.errors == errors
+    assert state == ["generator closed", "parser closed"]
+    assert source.read_bytes() == b"original evidence"
+    assert not list(output_dir.glob(".*.tmp"))
 
 
 @pytest.mark.parametrize("split", [False, True])

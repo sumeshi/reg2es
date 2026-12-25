@@ -120,6 +120,16 @@ class Reg2jsonPresenter:
             for temporary in staged.values():
                 temporary.unlink(missing_ok=True)
 
+    def _group_by_plugin(self, chunk: Iterable[dict]) -> Dict[Path, List[dict]]:
+        """Group only the current chunk, retaining per-plugin record order."""
+        by_path: Dict[Path, List[dict]] = {}
+        for record in chunk:
+            name = record.get("reg2es", {}).get("plugin", {}).get("name")
+            if isinstance(name, str) and name:
+                path = self._plugin_path(name)
+                by_path.setdefault(path, []).append(record)
+        return by_path
+
     def _export_json_array(self, staged: Dict[Path, Path]) -> None:
         runner = Reg2es(
             input_paths=self.input_paths,
@@ -134,18 +144,8 @@ class Reg2jsonPresenter:
                 if not self.split:
                     self._stage_path(self.output_path, staged)
                 for chunk in progress:
-                    # Group only the current chunk, retaining per-plugin order.
                     if self.split:
-                        by_path = {}
-                        for record in chunk:
-                            name = (
-                                record.get("reg2es", {})
-                                .get("plugin", {})
-                                .get("name")
-                            )
-                            if isinstance(name, str) and name:
-                                path = self._plugin_path(name)
-                                by_path.setdefault(path, []).append(record)
+                        by_path = self._group_by_plugin(chunk)
                     else:
                         by_path = {self.output_path: chunk}
                     for path, records in by_path.items():
@@ -186,19 +186,12 @@ class Reg2jsonPresenter:
                             output.write(encode_record(record, self.output_format))
                     return
                 for chunk in progress:
-                    for record in chunk:
-                        name = (
-                            record.get("reg2es", {})
-                            .get("plugin", {})
-                            .get("name")
-                        )
-                        if not isinstance(name, str) or not name:
-                            continue
-                        path = self._plugin_path(name)
+                    for path, records in self._group_by_plugin(chunk).items():
                         temporary = self._stage_path(path, staged)
                         # Only one file handle is open, even for many plugins.
                         with temporary.open("ab") as output:
-                            output.write(encode_record(record, self.output_format))
+                            for record in records:
+                                output.write(encode_record(record, self.output_format))
         finally:
             self._capture_result(runner)
             runner.close()
