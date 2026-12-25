@@ -21,6 +21,7 @@ from reg2es.models.Reg2es import (
     _build_hive_dataset,
     _close_parsers,
     _normalize_value,
+    _resolve_source,
     _timestamp_to_iso,
     _prepare_registry_hive,
     detect_hive_type,
@@ -866,6 +867,82 @@ def test_services_runner_reports_entry_failures(policy, monkeypatch):
         "key": "\\ROOT\\ControlSet002\\Services\\Bad", "value": "Start",
         "error": "ValueError: corrupt Start",
     }
+
+
+def test_source_path_resolved_once_per_nonempty_plugin_and_hive(tmp_path):
+    class ResultsPlugin(BasePlugin):
+        __REGHIVE__ = "SYSTEM"
+
+        def run(self):
+            if self.reg.empty:
+                return
+            yield PluginResult()
+            yield PluginResult()
+
+    first, second = (tmp_path / name / "SYSTEM" for name in ("first", "second"))
+    dataset = {
+        "SYSTEM": [
+            (first, _fake_registry(empty=False)),
+            (tmp_path / "empty", _fake_registry(empty=True)),
+            (second, _fake_registry(empty=False)),
+        ]
+    }
+    runner = _runner("first", ResultsPlugin, chunk_size=1)
+    runner.plugins.append(("second", ResultsPlugin))
+    with (
+        patch("reg2es.models.Reg2es._build_hive_dataset", return_value=dataset),
+        patch("reg2es.models.Reg2es._resolve_source", wraps=_resolve_source) as resolve,
+    ):
+        paths = [chunk[0]["log"]["file"]["path"] for chunk in runner.gen_records()]
+
+    calls = [call.args[0] for call in resolve.call_args_list]
+    assert calls == [str(first), str(second)] * 2
+    assert paths == ([str(first.resolve())] * 2 + [str(second.resolve())] * 2) * 2
+
+
+@pytest.mark.parametrize("policy", ["continue", "raise"])
+def test_source_resolution_error_obeys_record_policy(policy):
+    class ResultsPlugin(BasePlugin):
+        __REGHIVE__ = "SYSTEM"
+
+        def run(self):
+            for name in ("first", "second", "third"):
+                result = PluginResult()
+                result.path = "ROOT\\Test"
+                result.value_name = name
+                yield result
+
+    hive = Path("/case/SYSTEM")
+    dataset = {"SYSTEM": [(hive, _fake_registry())]}
+    runner = _runner("results", ResultsPlugin, error_policy=policy)
+    with (
+        patch("reg2es.models.Reg2es._build_hive_dataset", return_value=dataset),
+        patch(
+            "reg2es.models.Reg2es._resolve_source",
+            side_effect=[OSError("path unavailable"), _resolve_source(str(hive))],
+        ) as resolve,
+    ):
+        if policy == "raise":
+            with pytest.raises(OSError, match="path unavailable"):
+                list(runner.gen_records())
+            assert resolve.call_count == 1
+        else:
+            documents = list(runner.gen_records())[0]
+            assert [doc["registry"]["value"] for doc in documents] == [
+                "second",
+                "third",
+            ]
+            assert resolve.call_count == 2
+    assert runner.errors == [
+        {
+            "plugin": "results",
+            "hive": "SYSTEM",
+            "hive_path": str(hive),
+            "key": "ROOT\\Test",
+            "value": "first",
+            "error": "OSError: path unavailable",
+        }
+    ]
 
 
 @pytest.mark.parametrize("policy", ["continue", "raise"])

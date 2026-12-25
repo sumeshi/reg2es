@@ -686,6 +686,12 @@ def _ecs_registry_location(
     return ecs_hive, key, _join_registry_path(ecs_hive, key)
 
 
+def _resolve_source(hive_path: str) -> tuple[str, str | None]:
+    return _display_filesystem_path(
+        str(Path(hive_path).resolve()) if hive_path != "-" else "-"
+    )
+
+
 def plugin_result_to_document(
     result: PluginResult,
     plugin_name: str,
@@ -694,6 +700,8 @@ def plugin_result_to_document(
     additional_tags: Optional[Union[str, Sequence[str]]] = None,
     recovery: Optional[dict] = None,
     root_name: Optional[str] = None,
+    *,
+    _source_info: tuple[str, str | None] | None = None,
 ) -> dict:
     """Convert a single PluginResult to an ECS-compliant document.
 
@@ -751,9 +759,7 @@ def plugin_result_to_document(
     )
     if result.value_name is not None:
         registry_path = _join_registry_path(registry_path, result.value_name)
-    source_path, source_path_bytes = _display_filesystem_path(
-        str(Path(hive_path).resolve()) if hive_path != "-" else "-"
-    )
+    source_path, source_path_bytes = _source_info or _resolve_source(hive_path)
     doc: dict = {
         "event": {
             "provider": "registry",
@@ -1131,8 +1137,13 @@ class Reg2es:
                             root_name = root().name() if callable(root) else None
                             if not isinstance(root_name, str):
                                 root_name = None
+                            # Cache only a successful resolution for this plugin
+                            # and hive. Failures still belong to individual results.
+                            source_info = None
                             for result in instance.run():
                                 try:
+                                    if source_info is None:
+                                        source_info = _resolve_source(str(hive_path))
                                     doc = plugin_result_to_document(
                                         result,
                                         plugin_name,
@@ -1143,6 +1154,7 @@ class Reg2es:
                                             reg, "_reg2es_recovery"
                                         ),
                                         root_name=root_name,
+                                        _source_info=source_info,
                                     )
                                 except Exception as exc:
                                     instance.record_error(
