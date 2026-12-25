@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es import reg2json
@@ -63,7 +63,7 @@ def assert_path_documents(documents, sources):
         None, literal
     )
     assert len({ElasticsearchUtils.calc_hash(None, doc) for doc in documents}) == 3
-    orjson.dumps(documents)
+    msgspec.json.encode(documents)
 
 
 @POSIX_BYTES
@@ -112,9 +112,9 @@ def test_native_cli_commits_all_records_at_filesystem_byte_paths(
     assert completed.returncode == 0, completed.stderr
     data = output.read_bytes()
     documents = (
-        orjson.loads(data)
+        msgspec.json.decode(data)
         if output_format == "json"
-        else [orjson.loads(line) for line in data.splitlines()]
+        else [msgspec.json.decode(line) for line in data.splitlines()]
     )
     assert_path_documents(documents, sources)
     assert [source.read_bytes() for source in sources] == original
@@ -150,4 +150,4 @@ def test_recovery_log_paths_preserve_original_bytes_without_mutating_metadata(tm
     assert recovery["logs"] == [original_path, normal_path]
     assert "log_path_bytes_hex" not in recovery
     assert "file_path_bytes_hex" not in document["reg2es"]["source"]
-    orjson.dumps(document)
+    msgspec.json.encode(document)

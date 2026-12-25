@@ -5,7 +5,7 @@ from pathlib import Path
 import runpy
 import struct
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es import PartialExtractionError, reg2json
@@ -290,9 +290,11 @@ def test_cli_finalizes_partial_cache_output_and_returns_failure(
     assert result.returncode == 1
     assert "1" in result.stderr
     if format_name == "json":
-        documents = orjson.loads(output.read_bytes())
+        documents = msgspec.json.decode(output.read_bytes())
     else:
-        documents = [orjson.loads(line) for line in output.read_bytes().splitlines()]
+        documents = [
+            msgspec.json.decode(line) for line in output.read_bytes().splitlines()
+        ]
     assert [doc["reg2es"]["custom"]["path"] for doc in documents] == [
         r"C:\first.exe",
         r"\ud800",

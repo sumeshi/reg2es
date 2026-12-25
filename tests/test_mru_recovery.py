@@ -5,7 +5,7 @@ import importlib
 import logging
 import runpy
 
-import orjson
+import msgspec
 import pytest
 from Registry import Registry
 
@@ -192,7 +192,7 @@ def test_native_cli_reports_partial_mru_export_and_keeps_recovered_records(
     )
 
     assert result.returncode == 1
-    documents = [orjson.loads(line) for line in output.read_bytes().splitlines()]
+    documents = [msgspec.json.decode(line) for line in output.read_bytes().splitlines()]
     assert [record["registry"]["value"] for record in documents] == ["a", "c"]
     assert "Partial extraction: 2 records written" in result.stderr
     assert "1 extraction failures" in result.stderr

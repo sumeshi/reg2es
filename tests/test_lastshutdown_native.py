@@ -4,7 +4,7 @@ from pathlib import Path
 import runpy
 import struct
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es import reg2json
@@ -54,7 +54,7 @@ def test_native_shutdown_preserves_raw_and_exports_date_or_null(
 
     assert len(documents) == 1
     document = documents[0]
-    exported = orjson.loads(output.read_bytes())
+    exported = msgspec.json.decode(output.read_bytes())
     assert (exported if output_format == "jsonl" else exported[0]) == document
     assert document["reg2es"]["custom"]["LastShutdownTime"] == expected
     assert document["reg2es"]["value_data"] == raw.hex()

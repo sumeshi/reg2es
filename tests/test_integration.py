@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-import orjson
+import msgspec
 import pytest
 
 import reg2es as package
@@ -145,11 +145,11 @@ def test_json_presenter_split_writes_one_file_per_plugin(tmp_path: Path) -> None
         output_paths = presenter.export_json()
 
     assert [path.name for path in output_paths] == ["services.json", "compname.json"]
-    assert orjson.loads(output_paths[0].read_bytes()) == [
+    assert msgspec.json.decode(output_paths[0].read_bytes()) == [
         {"id": 1, "reg2es": {"plugin": {"name": "services"}}},
         {"id": 3, "reg2es": {"plugin": {"name": "services"}}},
     ]
-    assert orjson.loads(output_paths[1].read_bytes()) == [
+    assert msgspec.json.decode(output_paths[1].read_bytes()) == [
         {"id": 2, "reg2es": {"plugin": {"name": "compname"}}}
     ]
 

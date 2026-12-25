@@ -3,7 +3,7 @@
 import importlib
 from pathlib import Path
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es.models.Reg2es import PartialExtractionError
@@ -135,7 +135,7 @@ def test_json_matches_the_previous_whole_array_text_writer(
     for path, values in expected.items():
         # The original writer used text mode with the platform newline policy.
         expected_path.write_text(
-            orjson.dumps(values, option=orjson.OPT_INDENT_2).decode("utf-8"),
+            msgspec.json.format(msgspec.json.encode(values), indent=2).decode("utf-8"),
             encoding="utf-8", newline=newline,
         )
         assert path.read_bytes() == expected_path.read_bytes()
@@ -212,7 +212,7 @@ def test_partial_and_all_failed_exports_keep_their_publication_policy(
 
     if partial:
         assert presenter.export_json() == [destination]
-        assert orjson.loads(destination.read_bytes()) == records
+        assert msgspec.json.decode(destination.read_bytes()) == records
     else:
         with pytest.raises(PartialExtractionError):
             presenter.export_json()

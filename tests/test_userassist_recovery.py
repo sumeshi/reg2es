@@ -5,7 +5,7 @@ from pathlib import Path
 import runpy
 import struct
 
-import orjson
+import msgspec
 import pytest
 from Registry import Registry, RegistryParse
 
@@ -196,7 +196,7 @@ def test_native_cli_publishes_recovered_records_and_reports_partial_success(
     )
 
     assert result.returncode == 1
-    documents = [orjson.loads(line) for line in output.read_bytes().splitlines()]
+    documents = [msgspec.json.decode(line) for line in output.read_bytes().splitlines()]
     assert [doc["reg2es"]["custom"]["userassist"]["name"] for doc in documents] == [
         "first.exe",
         "last.exe",

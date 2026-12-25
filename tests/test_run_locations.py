@@ -5,7 +5,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es import PartialExtractionError, reg2json
@@ -61,7 +61,7 @@ def test_all_supported_startup_locations_preserve_paths_and_values(
         f"startup-{i}.exe" for i in range(len(documents))
     ]
     ids = {
-        sha1(orjson.dumps(doc, option=orjson.OPT_SORT_KEYS)).hexdigest()
+        sha1(msgspec.json.encode(doc, order="sorted")).hexdigest()
         for doc in documents
     }
     assert len(ids) == len(documents)
@@ -156,9 +156,9 @@ def test_cli_recovers_and_commits_all_supported_startup_records(
     assert result.returncode == int(damaged), result.stderr
     data = output.read_bytes()
     documents = (
-        orjson.loads(data)
+        msgspec.json.decode(data)
         if output_format == "json"
-        else [orjson.loads(line) for line in data.splitlines()]
+        else [msgspec.json.decode(line) for line in data.splitlines()]
     )
     assert documents == baseline
     if damaged:

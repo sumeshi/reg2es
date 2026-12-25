@@ -3,7 +3,7 @@
 from pathlib import Path
 from unittest.mock import Mock
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es.models.Reg2es import Reg2es
@@ -205,6 +205,8 @@ def test_regtime_cli_finalizes_recovered_records_and_exits_nonzero(
     captured = capsys.readouterr()
     assert "3 records written; 0 input failures; 1 extraction failures" in captured.err
     assert "completed successfully" not in captured.out
-    documents = [orjson.loads(line) for line in destination.read_bytes().splitlines()]
+    documents = [
+        msgspec.json.decode(line) for line in destination.read_bytes().splitlines()
+    ]
     assert len(documents) == 3
     assert documents[1]["reg2es"]["source"]["key_path"] == "\\ROOT\\Bad\\Child"

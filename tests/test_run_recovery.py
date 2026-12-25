@@ -4,7 +4,7 @@ from pathlib import Path
 import logging
 import runpy
 
-import orjson
+import msgspec
 import pytest
 from Registry import Registry
 
@@ -201,9 +201,9 @@ def test_native_cli_reports_partial_run_export_and_keeps_recovered_records(
 
     assert result.returncode == 1
     documents = (
-        orjson.loads(output.read_bytes())
+        msgspec.json.decode(output.read_bytes())
         if output_format == "json"
-        else [orjson.loads(line) for line in output.read_bytes().splitlines()]
+        else [msgspec.json.decode(line) for line in output.read_bytes().splitlines()]
     )
     assert [record["registry"]["value"] for record in documents] == ["a", "c", "d"]
     assert "Partial extraction: 3 records written" in result.stderr

@@ -2,7 +2,7 @@
 
 import struct
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es import PartialExtractionError, reg2json
@@ -123,7 +123,7 @@ def test_native_distinct_invalid_paths_keep_raw_bytes_ids_and_neighbors(
     )
     transport = object.__new__(ElasticsearchUtils)
     assert len({transport.calc_hash(document) for document in documents}) == 4
-    assert orjson.loads(orjson.dumps(documents)) == documents
+    assert msgspec.json.decode(msgspec.json.encode(documents)) == documents
     # Parser results must distinguish the original bytes before legacy dedup.
     entries = shimcache.read_cache(cache)
     assert [entry.path_raw for entry in entries] == [None, *BAD_PATHS, None]
@@ -166,7 +166,7 @@ def test_native_odd_length_or_low_surrogate_preserves_complete_path(tmp_path, ra
     documents, runner = _read_native(tmp_path, cache_with_paths("win10", [raw]))
     assert documents[0]["reg2es"]["custom"]["path_utf16le"] == raw.hex()
     assert runner.failed_records == 1
-    orjson.dumps(documents)
+    msgspec.json.encode(documents)
 
 
 @pytest.mark.parametrize("format_name", ["win8", "win10"])
@@ -206,9 +206,9 @@ def test_native_cli_finalizes_distinct_recovered_paths_with_failure_exit(
     assert result.returncode == 1
     assert "path_decode" in result.stderr
     rows = (
-        orjson.loads(output.read_bytes())
+        msgspec.json.decode(output.read_bytes())
         if output_format == "json"
-        else [orjson.loads(line) for line in output.read_bytes().splitlines()]
+        else [msgspec.json.decode(line) for line in output.read_bytes().splitlines()]
     )
     assert [row["reg2es"]["custom"]["path_utf16le"] for row in rows] == [
         raw.hex() for raw in BAD_PATHS

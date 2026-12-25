@@ -6,7 +6,7 @@ from pathlib import Path
 import runpy
 import struct
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es import reg2json
@@ -53,7 +53,8 @@ def test_native_focus_duration_uses_seconds_and_retains_original_bytes(
     assert document["registry"]["data"]["type"] == "REG_BINARY"
     assert base64.b64decode(document["registry"]["data"]["bytes"]) == bytes(raw)
     assert document["@timestamp"] == "2024-01-01T00:00:00.123456Z"
-    assert orjson.loads(orjson.dumps(document))["reg2es"]["custom"]["userassist"] == ua
+    restored = msgspec.json.decode(msgspec.json.encode(document))
+    assert restored["reg2es"]["custom"]["userassist"] == ua
     assert source.read_bytes() == original
 
 

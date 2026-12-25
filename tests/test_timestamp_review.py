@@ -7,7 +7,7 @@ import os
 import struct
 import time
 
-import orjson
+import msgspec
 import pytest
 from Registry.Registry import RegBin, RegSZ
 
@@ -65,7 +65,7 @@ def test_shutdown_invalid_time_keeps_record_and_raw_value(raw):
     )
     assert doc["reg2es"]["custom"]["LastShutdownTime"] is None
     assert doc["reg2es"]["value_data"] == raw.hex()
-    orjson.dumps(doc)
+    msgspec.json.encode(doc)
 
 
 def test_typedurls_uses_sibling_key_case_insensitive_value_matching():
@@ -83,7 +83,7 @@ def test_typedurls_uses_sibling_key_case_insensitive_value_matching():
     doc = document(results[0], "typedurls", "NTUSER.DAT")
     assert doc["@timestamp"] == "2024-01-01T00:00:00.123456Z"
     assert doc["reg2es"]["value_data"] == "https://example.org"
-    orjson.dumps(doc)
+    msgspec.json.encode(doc)
 
 
 @pytest.mark.parametrize(
@@ -220,7 +220,7 @@ def test_sam_rid_is_value_type_and_expiry_sentinel_does_not_drop_user(revision, 
     assert doc["reg2es"]["custom"]["sam_user"]["account_expiry"] is None
     assert doc["reg2es"]["custom"]["sam_user"]["f_raw"] == raw.hex()
     assert not caplog.records
-    orjson.dumps(doc)
+    msgspec.json.encode(doc)
 
 
 @pytest.mark.parametrize(
@@ -250,7 +250,7 @@ def test_sam_unverified_structure_preserves_raw_and_never_adopts_times(
         for field in ("last_login", "password_reset", "account_expiry", "failed_login")
     )
     assert "plugin=localusers" in caplog.text and "/evidence/SAM" in caplog.text
-    orjson.dumps(doc)
+    msgspec.json.encode(doc)
 
 
 @pytest.mark.parametrize(
@@ -372,7 +372,7 @@ def test_event_time_metadata_is_json_serializable_and_mapping_stable():
             raw=raw,
         )
         doc = document(result, "test", "SYSTEM")
-        serialized = orjson.loads(orjson.dumps(doc))
+        serialized = msgspec.json.decode(msgspec.json.encode(doc))
         records.append(serialized["reg2es"]["timestamp"])
     # A single Elasticsearch field must not alternate between numeric and
     # string values according to the originating plugin.
@@ -438,7 +438,7 @@ def test_timestamp_survives_json_exports_and_es_bulk(
         output_format=output_format,
     )
     paths = presenter.export_json()
-    payload = orjson.loads(paths[0].read_bytes())
+    payload = msgspec.json.decode(paths[0].read_bytes())
     exported = payload if output_format == "jsonl" else payload[0]
     captured = []
 
@@ -489,7 +489,7 @@ def test_systeminfo_mixes_time_bearing_and_plain_rows():
     assert hostname_doc["reg2es"]["timestamp"]["source"] == "key.last_write"
     assert shutdown_doc["reg2es"]["timestamp"]["source"] == "ShutdownTime"
     assert shutdown_doc["@timestamp"] == "2024-01-01T00:00:00.123456Z"
-    orjson.dumps(by_value)
+    msgspec.json.encode(by_value)
 
 
 def test_document_count_and_custom_fields_preserved_with_artifact_time():
@@ -522,4 +522,4 @@ def test_document_count_and_custom_fields_preserved_with_artifact_time():
     for doc in docs:
         assert doc["reg2es"]["timestamps"]["modified"] != 0
         assert doc["reg2es"]["timestamp"]["source"] == "InstallTimeHigh/InstallTimeLow"
-        orjson.dumps(doc)
+        msgspec.json.encode(doc)

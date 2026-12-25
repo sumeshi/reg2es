@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-import orjson
+import msgspec
 from Registry import Registry
 from Registry.Registry import RegBin, RegDWord, RegSZ
 
@@ -521,9 +521,9 @@ def test_plugin_result_conversion_is_ecs_shaped_and_lossless() -> None:
     assert document["reg2es"]["value_size"] == 2
     assert document["reg2es"]["value_data"] == "dead"
     assert document["reg2es"]["custom"]["nested"]["raw"] == "0001"
-    payload = orjson.dumps(document)
+    payload = msgspec.json.encode(document)
     assert "端末一号".encode() in payload
-    assert orjson.loads(payload)["reg2es"]["custom"]["label"] == "端末一号"
+    assert msgspec.json.decode(payload)["reg2es"]["custom"]["label"] == "端末一号"
     assert document["log"]["file"]["path"] == str(Path("/host/SYSTEM").resolve())
     assert document["reg2es"]["source"] == {
         "hive": "SYSTEM",
@@ -922,7 +922,9 @@ def test_jsonl_cli_reports_partial_extraction(tmp_path, monkeypatch, capsys, qui
         "1 extraction failures"
     ) in captured.err
     assert "completed successfully" not in captured.out
-    documents = [orjson.loads(line) for line in destination.read_bytes().splitlines()]
+    documents = [
+        msgspec.json.decode(line) for line in destination.read_bytes().splitlines()
+    ]
     assert [doc["registry"]["key"].rsplit("\\", 1)[-1] for doc in documents] == [
         "GoodBefore", "GoodAfter",
     ]

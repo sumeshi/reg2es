@@ -3,7 +3,7 @@
 import struct
 import logging
 
-import orjson
+import msgspec
 import pytest
 from Registry.Registry import RegBin
 
@@ -64,7 +64,7 @@ def test_execution_flags_survive_conversion_and_distinguish_document_ids(magic):
     ]
     es = object.__new__(ElasticsearchUtils)
     assert es.calc_hash(documents[0]) != es.calc_hash(documents[1])
-    without_flags = orjson.loads(orjson.dumps(documents))
+    without_flags = msgspec.json.decode(msgspec.json.encode(documents))
     for doc in without_flags:
         del doc["reg2es"]["custom"]["exec_flag"]
     assert without_flags[0] == without_flags[1]
@@ -166,4 +166,4 @@ def test_invalid_unsigned_times_remain_serializable_raw_text():
     custom = doc["reg2es"]["custom"]
     assert custom["file_mtime_raw"] == custom["cache_update_raw"] == str(maximum)
     assert custom["file_size_raw"] == "1024"
-    orjson.dumps(doc)
+    msgspec.json.encode(doc)

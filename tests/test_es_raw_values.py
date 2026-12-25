@@ -5,7 +5,7 @@ from hashlib import sha1
 import importlib
 from unittest.mock import Mock
 
-import orjson
+import msgspec
 import pytest
 
 from reg2es.models.ElasticsearchAdapter import ElasticsearchAdapter
@@ -62,7 +62,7 @@ def test_mixed_values_and_ids_survive_using_only_bulk(client, reverse, pipeline)
         assert action["_source"] is record
         assert (
             action["_id"]
-            == sha1(orjson.dumps(record, option=orjson.OPT_SORT_KEYS)).hexdigest()
+            == sha1(msgspec.json.encode(record, order="sorted")).hexdigest()
         )
         assert action["_index"] == "target"
         assert action.get("pipeline", "") == pipeline
