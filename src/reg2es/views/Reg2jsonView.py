@@ -27,9 +27,13 @@ class Reg2jsonView(BaseView):
     def __init__(self):
         super().__init__()
         self.define_options()
-        self.args = self.parser.parse_args()
+        self.args = self._parse_worker_args()
 
     def define_options(self):
+        self.parser.description = (
+            "Parallel export is available only for --plugin env alone. "
+            "Use --no-multiprocess to disable automatic workers."
+        )
         self._define_worker_option(
             "Maximum processes for SYSTEM hives with --plugin env alone. "
             "Use 1 for serial export."
@@ -56,8 +60,10 @@ class Reg2jsonView(BaseView):
         if not self.args.reg_files:
             self.parser.error("At least one registry hive or directory is required.")
         plugins: Optional[List[str]] = self.args.plugins
-        if self.args.workers and self.args.workers > 1 and plugins != ["env"]:
-            self.parser.error("--workers above 1 requires --plugin env alone.")
+        if plugins != ["env"] and self.args.workers != 1 and (
+            self.args.multiprocess or self.args.workers is not None
+        ):
+            self.parser.error("Parallel export requires --plugin env alone.")
 
         input_files, input_errors, notices, protected_inputs = collect_registry_hives(
             self.args.reg_files
@@ -72,10 +78,11 @@ class Reg2jsonView(BaseView):
 
         auto = (
             self.args.workers is None
+            and not self.args.multiprocess
             and plugins == ["env"]
             and _many_small_system_hives(input_files)
         )
-        workers = cli_workers(self.args.workers, False, auto=auto)
+        workers = cli_workers(self.args.workers, self.args.multiprocess, auto=auto)
 
         if self.args.split:
             output_file = self.args.output_file or Path.cwd()

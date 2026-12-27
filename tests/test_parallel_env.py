@@ -31,6 +31,18 @@ def test_workers_reject_unsupported_plugin_sets(monkeypatch, capsys, args):
     assert "--plugin env alone" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("flags", [
+    ["-m"],
+    ["--plugin", "env", "--no-multiprocess", "-m"],
+    ["--plugin", "env", "-j2", "--no-multiprocess"],
+])
+def test_reject_invalid_modes_before_reading_hives(monkeypatch, flags):
+    monkeypatch.setattr(sys, "argv", ["reg2json", "SYSTEM", *flags])
+    with pytest.raises(SystemExit) as exc:
+        entry_point()
+    assert exc.value.code == 2
+
+
 def test_auto_workers_only_for_many_small_system_hives(monkeypatch, tmp_path):
     view = importlib.import_module("reg2es.views.Reg2jsonView")
     monkeypatch.setattr(multiprocessing, "available_cpus", lambda: 8)
@@ -53,10 +65,13 @@ def test_auto_workers_only_for_many_small_system_hives(monkeypatch, tmp_path):
     inputs.append(source)
     run("--plugin", "env")
     run("--plugin", "env", "--workers", "1")
+    run("--plugin", "env", "--no-multiprocess")
+    run("--no-multiprocess")
     run()
     inputs[-1] = large / "SYSTEM"
     run("--plugin", "env")
-    assert workers == [1, 4, 1, 1, 1]
+    run("--plugin", "env", "-m")
+    assert workers == [1, 4, 1, 1, 1, 1, 1, 4]
 
 
 @pytest.mark.parametrize("output_format,split", [("json", False), ("jsonl", True)])

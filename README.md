@@ -78,9 +78,13 @@ directory of collected SYSTEM hives with up to four worker processes, run
 reg2json collected/ --plugin env --workers 4 --format jsonl -o environment.jsonl
 ```
 
-Use `-j 1` to force serial processing. Without `-j` or `--workers`, the CLI
-uses up to four workers for at least 500 hives named `SYSTEM` (case-insensitive)
-of at most 1 MiB each. Smaller jobs and larger hives stay serial by default.
+Use `--no-multiprocess` or `-j 1` to force serial processing for any plugin.
+Use `-m` or `--multiprocess` to request workers for smaller `env` exports.
+Do not combine `--no-multiprocess` with `-m` or a worker count above one.
+
+By default, the CLI uses up to four workers for at least 500 hives named
+`SYSTEM` (case-insensitive) of at most 1 MiB each. These thresholds are
+performance heuristics. Smaller jobs and larger hives stay serial by default.
 Results follow the same sorted path order as a serial export. If another hive
 type produces results or a worker batch exceeds 1,024 records, the CLI discards
 the staged files and retries the full dataset serially before publishing.
