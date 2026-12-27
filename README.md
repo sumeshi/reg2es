@@ -59,40 +59,6 @@ reg2es /regfiles/ # Recursively collects hives as one dataset.
 Directory scans process REGF hive files only. Registry transaction logs and
 unrelated files are not treated as standalone hives.
 
-`reg2json` protects the hive and its adjacent `.LOG`, `.LOG1` and `.LOG2`
-files from being overwritten, including when the input is a symbolic link.
-This protection applies to both combined and split exports.
-
-Registry lookups ignore letter case and preserve original spelling in
-the evidence. If a task action is truncated, the task remains available
-with its raw `Actions_raw` data and an extraction diagnostic.
-
-
-### Parallel environment exports
-
-`reg2json` can read independent SYSTEM hives in parallel when you select
-`--plugin env` alone. For example, to export environment variables from a
-directory of collected SYSTEM hives with up to four worker processes, run
-
-```bash
-reg2json collected/ --plugin env --workers 4 --format jsonl -o environment.jsonl
-```
-
-Use `-m` (`--multiprocess`) to request workers for smaller `env` exports.
-Use `-M` (`--no-multiprocess`) or `-j 1` for serial processing with any plugin.
-Do not combine `-M` with `-m` or a worker count above one.
-
-By default, the CLI uses up to four workers for at least 500 hives named
-`SYSTEM` (case-insensitive) of at most 1 MiB each. These thresholds are
-performance heuristics. Smaller jobs and larger hives stay serial by default.
-Results follow the same sorted path order as a serial export. If another hive
-type produces results or a worker batch exceeds 1,024 records, the CLI discards
-the staged files and retries the full dataset serially before publishing.
-
-Other plugin selections, the Python API and Elasticsearch imports stay serial.
-Plugins such as `localgroups` and `gpo` depend on processing multiple hives
-in a specific order.
-
 
 ### Common options
 
@@ -106,17 +72,9 @@ in a specific order.
 
 `reg2es` also accepts Elasticsearch connection options including
 `--host`, `--port`, `--index`, `--scheme`, `--pipeline`, `--login`, `--pwd`,
-`--ca-certs`, and `--no-verify-certs`. Run `reg2es --help` or
-`reg2json --help` for all options.
-
-TLS verification is enabled by default. For a private CA, use
-`--ca-certs /path/to/ca.pem` on the command line or
-`ca_certs="/path/to/ca.pem"` in Python.
-
-If a Bulk response rejects individual documents with status 429, only those
-documents are retried, after 1, 2 and 4 seconds. A permanent error or exhausted
-retries stop the import before the next chunk is sent, even within one input
-batch. Documents already indexed remain in Elasticsearch.
+`--ca-certs`, and `--no-verify-certs`. TLS verification is enabled by default;
+use `--ca-certs /path/to/ca.pem` for a private CA bundle. Run `reg2es --help`
+or `reg2json --help` for all options.
 
 
 ### Examples
@@ -163,8 +121,11 @@ errors and stop the import.
 reg2json NTUSER.DAT --plugin userassist -o artifacts.json
 ```
 
+With `--plugin env` alone, `reg2json` automatically uses up to 4 workers
+for 500 or more `SYSTEM` hives of 1 MiB or less each. Use `-m` to enable
+multiprocessing, `-M` to disable it, or `-j N` to set the worker limit.
+
 Use `--format jsonl` (or `ndjson`) to write one record per line.
-The default output extension is `.jsonl`:
 
 ```bash
 reg2json NTUSER.DAT --plugin userassist --format jsonl -o artifacts.jsonl
@@ -204,10 +165,6 @@ result: list[dict] = reg2json(
 Python APIs raise `PartialExtractionError` on recovered partial results;
 JSON APIs expose completed records in the exception's `records` attribute.
 
-
-The `tasks` plugin matches TaskCache value names, category keys and GUIDs
-case-insensitively. When available, it uses the last start time from
-`DynamicInfo`, then the creation time, before falling back to key LastWrite.
 
 ## Output Format Example
 
