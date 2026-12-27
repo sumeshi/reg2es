@@ -68,6 +68,28 @@ the evidence. If a task action is truncated, the task remains available
 with its raw `Actions_raw` data and an extraction diagnostic.
 
 
+### Parallel environment exports
+
+`reg2json` can read independent SYSTEM hives in parallel when you select
+`--plugin env` alone. For example, to export environment variables from a
+directory of collected SYSTEM hives with up to four worker processes, run
+
+```bash
+reg2json collected/ --plugin env --workers 4 --format jsonl -o environment.jsonl
+```
+
+Use `-j 1` to force serial processing. Without `-j` or `--workers`, the CLI
+uses up to four workers for at least 500 hives named `SYSTEM` (case-insensitive)
+of at most 1 MiB each. Smaller jobs and larger hives stay serial by default.
+Results follow the same sorted path order as a serial export. If another hive
+type produces results or a worker batch exceeds 1,024 records, the CLI discards
+the staged files and retries the full dataset serially before publishing.
+
+Other plugin selections, the Python API and Elasticsearch imports stay serial.
+Plugins such as `localgroups` and `gpo` depend on processing multiple hives
+in a specific order.
+
+
 ### Common options
 
 - `--plugin NAME`: run one plugin; repeat to select several. By default,

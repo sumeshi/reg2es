@@ -5,7 +5,22 @@ import sys
 
 from reg2es.views.BaseView import BaseView
 from reg2es.presenters.Reg2jsonPresenter import Reg2jsonPresenter
+from reg2es.models.MultiprocessingUtils import cli_workers
+from reg2es.models.ParallelEnv import SerialExportRequired
 from reg2es.models.Reg2es import PartialExtractionError, collect_registry_hives
+
+
+def _many_small_system_hives(paths: List[Path]) -> bool:
+    if len(paths) < 500:
+        return False
+    try:
+        return all(
+            path.name.upper() == "SYSTEM" and path.stat().st_size <= 1024 * 1024
+            for path in paths
+        )
+    except OSError:
+        # Leave reporting of input errors to the normal dataset reader.
+        return False
 
 
 class Reg2jsonView(BaseView):
@@ -15,6 +30,10 @@ class Reg2jsonView(BaseView):
         self.args = self.parser.parse_args()
 
     def define_options(self):
+        self._define_worker_option(
+            "Maximum processes for SYSTEM hives with --plugin env alone. "
+            "Use 1 for serial export."
+        )
         self._define_json_options(
             "Output file path. With --split, this is the output directory. "
             "Defaults to <first_input>.json, or the current directory with --split."
@@ -36,6 +55,9 @@ class Reg2jsonView(BaseView):
             return
         if not self.args.reg_files:
             self.parser.error("At least one registry hive or directory is required.")
+        plugins: Optional[List[str]] = self.args.plugins
+        if self.args.workers and self.args.workers > 1 and plugins != ["env"]:
+            self.parser.error("--workers above 1 requires --plugin env alone.")
 
         input_files, input_errors, notices, protected_inputs = collect_registry_hives(
             self.args.reg_files
@@ -48,7 +70,12 @@ class Reg2jsonView(BaseView):
 
         self.log(f"Converting {len(input_files)} hive(s)...", self.args.quiet)
 
-        plugins: Optional[List[str]] = getattr(self.args, "plugins", None)
+        auto = (
+            self.args.workers is None
+            and plugins == ["env"]
+            and _many_small_system_hives(input_files)
+        )
+        workers = cli_workers(self.args.workers, False, auto=auto)
 
         if self.args.split:
             output_file = self.args.output_file or Path.cwd()
@@ -70,8 +97,15 @@ class Reg2jsonView(BaseView):
             output_format=self.args.format,
             protected_input_paths=protected_inputs,
             input_diagnostics=input_errors,
+            workers=workers,
         )
-        presenter.export_json()
+        try:
+            presenter.export_json()
+        except SerialExportRequired as reason:
+            # No files have been published. Re-run the complete ordered dataset.
+            print(f"Warning: {reason}. Exporting serially.", file=sys.stderr)
+            presenter.workers = 1
+            presenter.export_json()
         self.report_extraction_errors(presenter.errors)
         if input_errors or presenter.failed_records:
             extraction_failures = max(

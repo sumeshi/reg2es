@@ -14,6 +14,7 @@ from .JsonOutput import (
     output_suffix,
     publish_output,
 )
+from reg2es.models.ParallelEnv import env_chunks
 from reg2es.models.Reg2es import (
     PartialExtractionError,
     Reg2es,
@@ -37,8 +38,12 @@ class Reg2jsonPresenter:
         output_format: str = "json",
         protected_input_paths: Sequence[str | Path] = (),
         input_diagnostics: Sequence[dict] = (),
+        workers: int = 1,
     ):
         validate_chunk_size(chunk_size)
+        if workers > 1 and plugin_names != ["env"]:
+            raise ValueError("Parallel export requires --plugin env alone.")
+        self.workers = workers
         values = (
             [input_paths] if isinstance(input_paths, (str, Path)) else list(input_paths)
         )
@@ -130,6 +135,11 @@ class Reg2jsonPresenter:
                 by_path.setdefault(path, []).append(record)
         return by_path
 
+    def _export_chunks(self, runner: Reg2es):
+        if self.workers > 1 and len(self.input_paths) > 1:
+            return env_chunks(runner, self.workers)
+        return runner.gen_records()
+
     def _export_json_array(self, staged: Dict[Path, Path]) -> None:
         runner = Reg2es(
             input_paths=self.input_paths,
@@ -139,7 +149,7 @@ class Reg2jsonPresenter:
         )
         written = set()
         try:
-            with closing(runner.gen_records()) as chunks, ExitStack() as stack:
+            with closing(self._export_chunks(runner)) as chunks, ExitStack() as stack:
                 progress = chunks if self.is_quiet else stack.enter_context(tqdm(chunks))
                 if not self.split:
                     self._stage_path(self.output_path, staged)
@@ -176,7 +186,7 @@ class Reg2jsonPresenter:
             additional_tags=self.additional_tags,
         )
         try:
-            with closing(runner.gen_records()) as chunks, ExitStack() as stack:
+            with closing(self._export_chunks(runner)) as chunks, ExitStack() as stack:
                 progress = chunks if self.is_quiet else stack.enter_context(tqdm(chunks))
                 if not self.split:
                     temporary = self._stage_path(self.output_path, staged)
