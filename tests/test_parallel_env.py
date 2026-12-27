@@ -33,6 +33,8 @@ def test_workers_reject_unsupported_plugin_sets(monkeypatch, capsys, args):
 
 @pytest.mark.parametrize("flags", [
     ["-m"],
+    ["--plugin", "env", "-M", "-m"],
+    ["--plugin", "env", "-M", "-j2"],
     ["--plugin", "env", "--no-multiprocess", "-m"],
     ["--plugin", "env", "-j2", "--no-multiprocess"],
 ])
@@ -66,7 +68,7 @@ def test_auto_workers_only_for_many_small_system_hives(monkeypatch, tmp_path):
     run("--plugin", "env")
     run("--plugin", "env", "--workers", "1")
     run("--plugin", "env", "--no-multiprocess")
-    run("--no-multiprocess")
+    run("-M")
     run()
     inputs[-1] = large / "SYSTEM"
     run("--plugin", "env")
