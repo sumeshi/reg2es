@@ -207,6 +207,17 @@ JSON APIs expose completed records in the exception's `records` attribute.
 ```
 
 
+## Performance Evaluation
+
+`reg2es --plugin env` indexed 4,500 records from 500 copies of a
+[synthetic `SYSTEM` hive](https://github.com/sumeshi/reg2es/blob/4b0a3dd102cf817c8af99757163e24624ec59da0/.github/artifact_fixture.py)
+(3.9 MiB total) in 1.37 seconds (median of 5 runs, each with a new index).
+
+- Debian 13, Python 3.13.5, AMD EPYC 9V74 (4-core CPU quota)
+- Elasticsearch 9.0.2 in a local Docker container (2 CPUs, 2 GiB RAM)
+- `reg2es.value_data` stored only in `_source`
+
+
 ## Installation
 
 ### From PyPI
